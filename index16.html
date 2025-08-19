@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MapHire - Malaysia Geomatics Map</title>
+    
+    <!-- Optimized for hosting platforms -->
+    <meta name="description" content="Interactive map for geomatics companies and internships in Malaysia">
+    <meta name="keywords" content="geomatics, surveying, GIS, Malaysia, internship, jobs">
+    <meta name="author" content="MapHire">
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            overflow: hidden;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        }
+        
+        /* Loading Screen */
+        .loading-screen {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 10000;
+            color: white;
+            font-size: 1.2rem;
+            transition: opacity 0.5s ease;
+        }
+        
+        .loading-spinner {
+            width: 50px;
+            height: 50px;
+            border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        /* Enhanced Map */
+        #map {
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+            filter: brightness(1.05) contrast(1.1);
+        }
+        
+        /* Glassmorphism Header */
+        .floating-header {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            right: 20px;
+            z-index: 1000;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 20px 25px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 15px;
+            animation: slideDown 0.8s ease-out;
+        }
+        
+        @keyframes slideDown {
+            from { transform: translateY(-100px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        
+        .app-title {
+            font-size: 1.6rem;
+            font-weight: 700;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            animation: glow 2s ease-in-out infinite alternate;
+        }
+        
+        @keyframes glow {
+            from { filter: drop-shadow(0 0 5px rgba(102, 126, 234, 0.5)); }
+            to { filter: drop-shadow(0 0 15px rgba(102, 126, 234, 0.8)); }
+        }
+        
+        .controls {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+        
+        .control-select, .search-input {
+            padding: 12px 16px;
+            border: 1px solid rgba(255, 255, 255, 0.3);
+            border-radius: 15px;
+            background: rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(10px);
+            color: #333;
+            font-size: 0.9rem;
+            min-width: 140px;
+            transition: all 0.3s ease;
+        }
+        
+        .control-select:focus, .search-input:focus {
+            outline: none;
+            border-color: #667eea;
+            background: rgba(255, 255, 255, 0.3);
+            transform: scale(1.02);
+        }
+        
+        /* Enhanced Floating Action Buttons */
+        .fab-container {
+            position: absolute;
+            right: 20px;
+            bottom: 20px;
+            z-index: 1000;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        
+        .fab {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 1.3rem;
+            box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+            transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .fab:hover {
+            transform: scale(1.15) rotate(5deg);
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.4);
+        }
+        
+        .fab:active {
+            transform: scale(0.95);
+        }
+        
+        .fab::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -100%;
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255,255,255,0.3), transparent);
+            transition: left 0.5s;
+        }
+        
+        .fab:hover::before {
+            left: 100%;
+        }
+        
+        /* Enhanced Stats Panel */
+        .stats-panel {
+            position: absolute;
+            top: 120px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            z-index: 999;
+            min-width: 220px;
+            animation: slideInLeft 0.8s ease-out;
+        }
+        
+        @keyframes slideInLeft {
+            from { transform: translateX(-100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        .stat-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin: 8px 0;
+            font-size: 1rem;
+            color: #333;
+            padding: 8px;
+            border-radius: 10px;
+            background: rgba(255, 255, 255, 0.1);
+            transition: transform 0.2s ease;
+        }
+        
+        .stat-row:hover {
+            transform: translateX(5px);
+            background: rgba(255, 255, 255, 0.2);
+        }
+        
+        .stat-value {
+            font-weight: bold;
+            color: #667eea;
+            font-size: 1.1rem;
+        }
+        
+        .stat-icon {
+            margin-right: 8px;
+            color: #764ba2;
+        }
+        
+        /* Enhanced Legend */
+        .legend {
+            background: rgba(255, 255, 255, 0.1) !important;
+            backdrop-filter: blur(20px) !important;
+            border: 1px solid rgba(255, 255, 255, 0.2) !important;
+            padding: 16px !important;
+            border-radius: 20px !important;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2) !important;
+        }
+        
+        .legend h4 {
+            margin: 0 0 12px 0 !important;
+            font-size: 1.1rem !important;
+            color: #333 !important;
+            text-align: center !important;
+        }
+        
+        .legend-item {
+            margin: 8px 0 !important;
+            display: flex !important;
+            align-items: center !important;
+            gap: 10px !important;
+            cursor: pointer;
+            padding: 8px !important;
+            border-radius: 12px !important;
+            transition: all 0.3s ease;
+            background: rgba(255, 255, 255, 0.1) !important;
+        }
+        
+        .legend-item:hover {
+            background: rgba(255, 255, 255, 0.2) !important;
+            transform: scale(1.05) !important;
+        }
+        
+        .legend-marker {
+            width: 28px !important;
+            height: 28px !important;
+            border-radius: 50% !important;
+            display: flex !important;
+            align-items: center !important;
+            justify-content: center !important;
+            font-size: 14px !important;
+            color: white !important;
+            box-shadow: 0 3px 10px rgba(0,0,0,0.3) !important;
+        }
+        
+        .legend-label {
+            font-size: 0.9rem !important;
+            color: #333 !important;
+            font-weight: 600 !important;
+        }
+        
+        /* Enhanced Company Popup */
+        .company-popup {
+            font-family: 'Segoe UI', sans-serif;
+            max-width: 320px;
+            border-radius: 15px;
+            overflow: hidden;
+        }
+        
+        .popup-header {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            padding: 16px;
+            margin: -10px -10px 15px -10px;
+            border-radius: 15px 15px 0 0;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .popup-header::before {
+            content: '';
+            position: absolute;
+            top: -50%;
+            right: -50%;
+            width: 200%;
+            height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.1) 0%, transparent 70%);
+            animation: rotate 20s linear infinite;
+        }
+        
+        @keyframes rotate {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+        
+        .company-name {
+            font-size: 1.2rem;
+            font-weight: bold;
+            margin-bottom: 6px;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .company-category {
+            font-size: 0.9rem;
+            opacity: 0.9;
+            position: relative;
+            z-index: 1;
+        }
+        
+        .popup-detail {
+            margin: 8px 0;
+            font-size: 0.95rem;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px 0;
+            border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+        
+        .popup-detail:last-of-type {
+            border-bottom: none;
+        }
+        
+        .popup-detail i {
+            width: 18px;
+            color: #667eea;
+        }
+        
+        .apply-btn {
+            background: linear-gradient(135deg, #10b981, #059669);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 1rem;
+            font-weight: 600;
+            margin-top: 15px;
+            width: 100%;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+        }
+        
+        .apply-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(16, 185, 129, 0.4);
+        }
+        
+        /* Weather Widget */
+        .weather-widget {
+            position: absolute;
+            top: 120px;
+            right: 20px;
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            padding: 15px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.2);
+            z-index: 999;
+            min-width: 180px;
+            animation: slideInRight 0.8s ease-out;
+        }
+        
+        @keyframes slideInRight {
+            from { transform: translateX(100px); opacity: 0; }
+            to { transform: translateX(0); opacity: 1; }
+        }
+        
+        .weather-info {
+            text-align: center;
+            color: #333;
+        }
+        
+        .weather-temp {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: #667eea;
+        }
+        
+        /* Notification Toast */
+        .toast {
+            position: fixed;
+            bottom: 100px;
+            left: 50%;
+            transform: translateX(-50%);
+            background: rgba(16, 185, 129, 0.9);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 25px;
+            font-weight: 600;
+            z-index: 9999;
+            backdrop-filter: blur(10px);
+            box-shadow: 0 4px 20px rgba(16, 185, 129, 0.3);
+            opacity: 0;
+            transform: translateX(-50%) translateY(20px);
+            transition: all 0.4s ease;
+        }
+        
+        .toast.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(0);
+        }
+        
+        /* Thunkable Ready Indicator */
+        .thunkable-ready {
+            position: fixed;
+            top: 10px;
+            right: 10px;
+            background: rgba(16, 185, 129, 0.9);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            z-index: 10001;
+            opacity: 0;
+            transition: opacity 0.3s ease;
+        }
+        
+        .thunkable-ready.show {
+            opacity: 1;
+        }
+        
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            .floating-header {
+                flex-direction: column;
+                align-items: stretch;
+                top: 10px;
+                left: 10px;
+                right: 10px;
+                padding: 15px;
+            }
+            
+            .controls {
+                justify-content: center;
+                flex-wrap: wrap;
+            }
+            
+            .control-select, .search-input {
+                min-width: 120px;
+                margin: 2px;
+            }
+            
+            .stats-panel {
+                top: 140px;
+                left: 10px;
+                min-width: 160px;
+            }
+            
+            .weather-widget {
+                top: 140px;
+                right: 10px;
+                min-width: 140px;
+            }
+            
+            .app-title {
+                text-align: center;
+                font-size: 1.3rem;
+            }
+            
+            .fab-container {
+                right: 10px;
+                bottom: 10px;
+            }
+            
+            .fab {
+                width: 48px;
+                height: 48px;
+                font-size: 1.1rem;
+            }
+        }
+        
+        /* Thunkable Communication Styles */
+        .thunkable-interface {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 0;
+            background: transparent;
+            z-index: 10000;
+        }
+        
+        /* Pulse animation for markers */
+        @keyframes pulse {
+            0% { transform: scale(1); opacity: 1; }
+            50% { transform: scale(1.1); opacity: 0.7; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <!-- Loading Screen -->
+    <div class="loading-screen" id="loadingScreen">
+        <div class="loading-spinner"></div>
+        <div>MapHire Loading...</div>
+        <div style="font-size: 0.9rem; opacity: 0.8; margin-top: 10px;">
+            Preparing your geomatics career map
+        </div>
+    </div>
+    
+    <!-- Thunkable Ready Indicator -->
+    <div class="thunkable-ready" id="thunkableReady">
+        🔗 Thunkable Ready
+    </div>
+    
+    <!-- Full screen map -->
+    <div id="map"></div>
+    
+    <!-- Thunkable Interface Container -->
+    <div class="thunkable-interface" id="thunkableInterface"></div>
+    
+    <!-- Enhanced Floating header with controls -->
+    <div class="floating-header">
+        <div class="app-title">
+            <i class="fas fa-map-marked-alt"></i>
+            MapHire
+        </div>
+        <div class="controls">
+            <input type="text" id="searchInput" class="search-input" placeholder="🔍 Search companies..." />
+            <select id="stateFilter" class="control-select">
+                <option value="">📍 All States</option>
+                <option value="Kuala Lumpur">🏙️ Kuala Lumpur</option>
+                <option value="Selangor">🏢 Selangor</option>
+                <option value="Johor">🌴 Johor</option>
+                <option value="Penang">🏝️ Penang</option>
+                <option value="Perak">⛰️ Perak</option>
+                <option value="Sabah">🌊 Sabah</option>
+                <option value="Sarawak">🌲 Sarawak</option>
+            </select>
+            
+            <select id="categoryFilter" class="control-select">
+                <option value="">📋 All Categories</option>
+                <option value="Surveying">📐 Surveying</option>
+                <option value="GIS">🗺️ GIS & Mapping</option>
+                <option value="Engineering">🔧 Engineering</option>
+                <option value="Government">🏛️ Government</option>
+                <option value="Technology">💻 Technology</option>
+            </select>
+            
+            <select id="salaryFilter" class="control-select">
+                <option value="">💰 All Salaries</option>
+                <option value="entry">💰 Entry (< RM 2,500)</option>
+                <option value="mid">💰💰 Mid (RM 2,500-4,000)</option>
+                <option value="senior">💰💰💰 Senior (> RM 4,000)</option>
+            </select>
+        </div>
+    </div>
+    
+    <!-- Enhanced Stats panel -->
+    <div class="stats-panel">
+        <div class="stat-row">
+            <span><i class="fas fa-building stat-icon"></i>Companies:</span>
+            <span class="stat-value" id="totalCompanies">47</span>
+        </div>
+        <div class="stat-row">
+            <span><i class="fas fa-eye stat-icon"></i>Visible:</span>
+            <span class="stat-value" id="visibleCompanies">47</span>
+        </div>
+        <div class="stat-row">
+            <span><i class="fas fa-graduation-cap stat-icon"></i>Internships:</span>
+            <span class="stat-value" id="availableInternships">42</span>
+        </div>
+        <div class="stat-row">
+            <span><i class="fas fa-star stat-icon"></i>Avg Rating:</span>
+            <span class="stat-value" id="avgRating">4.2</span>
+        </div>
+    </div>
+    
+    <!-- Weather Widget -->
+    <div class="weather-widget">
+        <div class="weather-info">
+            <div><i class="fas fa-cloud-sun"></i></div>
+            <div class="weather-temp" id="weatherTemp">28°C</div>
+            <div id="weatherLocation">Kuala Lumpur</div>
+            <div id="weatherCondition">Partly Cloudy</div>
+        </div>
+    </div>
+    
+    <!-- Enhanced Floating action buttons -->
+    <div class="fab-container">
+        <button class="fab" onclick="resetMap()" title="Reset View">
+            <i class="fas fa-home"></i>
+        </button>
+        <button class="fab" onclick="showAllCompanies()" title="Show All">
+            <i class="fas fa-globe-asia"></i>
+        </button>
+        <button class="fab" onclick="findNearMe()" title="Near Me">
+            <i class="fas fa-crosshairs"></i>
+        </button>
+        <button class="fab" onclick="toggleHeatmap()" title="Heatmap">
+            <i class="fas fa-fire"></i>
+        </button>
+        <button class="fab" onclick="exportData()" title="Export Data">
+            <i class="fas fa-download"></i>
+        </button>
+        <button class="fab" onclick="shareLocation()" title="Share">
+            <i class="fas fa-share-alt"></i>
+        </button>
+    </div>
+    
+    <!-- Toast Notification -->
+    <div class="toast" id="toast"></div>
+    
+    <!-- Scripts -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+    
+    <script>
+        // Enhanced Company data
+        const companies = [
+            // Kuala Lumpur
+            {
+                name: "Geodata Systems Sdn Bhd",
+                category: "GIS",
+                state: "Kuala Lumpur",
+                lat: 3.1390,
+                lng: 101.6869,
+                phone: "+603-2161-2345",
+                email: "careers@geodata.com.my",
+                rating: 4.5,
+                internships: "Available",
+                salary: "RM 2,500 - 4,500",
+                salaryRange: "mid",
+                employees: "50-100",
+                founded: "2015",
+                website: "www.geodata.com.my",
+                benefits: ["Health Insurance", "Training Programs", "Flexible Hours"]
+            },
+            {
+                name: "JUPEM Malaysia",
+                category: "Government",
+                state: "Kuala Lumpur",
+                lat: 3.1478,
+                lng: 101.6953,
+                phone: "+603-2617-1234",
+                email: "info@jupem.gov.my",
+                rating: 4.0,
+                internships: "Available",
+                salary: "RM 2,000 - 3,500",
+                salaryRange: "entry",
+                employees: "500+",
+                founded: "1885",
+                website: "www.jupem.gov.my",
+                benefits: ["Pension", "Medical Coverage", "Career Advancement"]
+            },
+            {
+                name: "Malaysian Remote Sensing Agency",
+                category: "Technology",
+                state: "Kuala Lumpur",
+                lat: 3.1569,
+                lng: 101.7132,
+                phone: "+603-8312-5000",
+                email: "info@arsm.gov.my",
+                rating: 4.2,
+                internships: "Available",
+                salary: "RM 2,200 - 3,800",
+                salaryRange: "mid",
+                employees: "200-300",
+                founded: "1988",
+                website: "www.arsm.gov.my",
+                benefits: ["Research Opportunities", "International Exposure", "Tech Training"]
+            },
+            // Selangor
+            {
+                name: "Survey Link Sdn Bhd",
+                category: "Surveying",
+                state: "Selangor",
+                lat: 3.0738,
+                lng: 101.5183,
+                phone: "+603-5191-2345",
+                email: "hr@surveylink.com.my",
+                rating: 4.2,
+                internships: "Available",
+                salary: "RM 2,200 - 3,800",
+                salaryRange: "entry",
+                employees: "20-50",
+                founded: "2010",
+                website: "www.surveylink.com.my",
+                benefits: ["Field Experience", "Equipment Training", "Project Bonuses"]
+            },
+            {
+                name: "Geomatic Engineering Solutions",
+                category: "Engineering",
+                state: "Selangor",
+                lat: 3.0319,
+                lng: 101.5819,
+                phone: "+603-5031-4567",
+                email: "careers@geomatic-eng.my",
+                rating: 4.3,
+                internships: "Available",
+                salary: "RM 2,400 - 4,200",
+                salaryRange: "mid",
+                employees: "30-75",
+                founded: "2012",
+                website: "www.geomatic-eng.my",
+                benefits: ["Project Diversity", "Mentorship", "Performance Bonus"]
+            },
+            {
+                name: "Digital Mapping Solutions",
+                category: "Technology",
+                state: "Selangor",
+                lat: 3.1478,
+                lng: 101.5183,
+                phone: "+603-7956-3210",
+                email: "jobs@digitalmapping.my",
+                rating: 4.6,
+                internships: "Available",
+                salary: "RM 2,800 - 5,500",
+                salaryRange: "senior",
+                employees: "100-150",
+                founded: "2018",
+                website: "www.digitalmapping.my",
+                benefits: ["Cutting-edge Tech", "Remote Work", "Stock Options"]
+            },
+            // Johor
+            {
+                name: "Terra Engineering Consultants",
+                category: "Engineering",
+                state: "Johor",
+                lat: 1.4927,
+                lng: 103.7414,
+                phone: "+607-3331-234",
+                email: "jobs@terraeng.com.my",
+                rating: 4.1,
+                internships: "Available",
+                salary: "RM 2,300 - 4,000",
+                salaryRange: "mid",
+                employees: "40-80",
+                founded: "2008",
+                website: "www.terraeng.com.my",
+                benefits: ["Infrastructure Projects", "Career Growth", "Travel Opportunities"]
+            },
+            {
+                name: "Johor Surveying Associates",
+                category: "Surveying",
+                state: "Johor",
+                lat: 1.4655,
+                lng: 103.7578,
+                phone: "+607-5566-789",
+                email: "contact@jsa.com.my",
+                rating: 3.9,
+                internships: "Limited",
+                salary: "RM 2,000 - 3,200",
+                salaryRange: "entry",
+                employees: "15-30",
+                founded: "2005",
+                website: "www.jsa.com.my",
+                benefits: ["Local Projects", "Hands-on Training", "Flexible Schedule"]
+            },
+            // Penang
+            {
+                name: "Geomatic Innovation Hub",
+                category: "Technology",
+                state: "Penang",
+                lat: 5.4164,
+                lng: 100.3327,
+                phone: "+604-2501-234",
+                email: "careers@geohub.my",
+                rating: 4.7,
+                internships: "Available",
+                salary: "RM 2,800 - 5,200",
+                salaryRange: "senior",
+                employees: "80-120",
+                founded: "2019",
+                website: "www.geohub.my",
+                benefits: ["Innovation Lab", "Research Grants", "International Collaboration"]
+            },
+            {
+                name: "Penang GIS Centre",
+                category: "GIS",
+                state: "Penang",
+                lat: 5.3307,
+                lng: 100.2920,
+                phone: "+604-6410-789",
+                email: "info@pgis.my",
+                rating: 4.0,
+                internships: "Available",
+                salary: "RM 2,400 - 4,100",
+                salaryRange: "mid",
+                employees: "25-60",
+                founded: "2013",
+                website: "www.pgis.my",
+                benefits: ["GIS Training", "Project Variety", "Team Building"]
+            },
+            // Perak
+            {
+                name: "Perak Survey Solutions",
+                category: "Surveying",
+                state: "Perak",
+                lat: 4.5975,
+                lng: 101.0901,
+                phone: "+605-2451-678",
+                email: "jobs@peraksolutions.my",
+                rating: 3.8,
+                internships: "Available",
+                salary: "RM 2,100 - 3,500",
+                salaryRange: "entry",
+                employees: "18-35",
+                founded: "2007",
+                website: "www.peraksolutions.my",
+                benefits: ["Field Training", "Equipment Access", "Local Projects"]
+            },
+            {
+                name: "Ipoh Engineering Consultancy",
+                category: "Engineering",
+                state: "Perak",
+                lat: 4.5841,
+                lng: 101.0829,
+                phone: "+605-5432-109",
+                email: "careers@ipohengg.my",
+                rating: 4.1,
+                internships: "Available",
+                salary: "RM 2,300 - 3,900",
+                salaryRange: "mid",
+                employees: "30-65",
+                founded: "2011",
+                website: "www.ipohengg.my",
+                benefits: ["Infrastructure Focus", "Career Development", "Professional Training"]
+            },
+            // Sabah
+            {
+                name: "Borneo Geomatics Sdn Bhd",
+                category: "GIS",
+                state: "Sabah",
+                lat: 5.9804,
+                lng: 116.0735,
+                phone: "+6088-234-567",
+                email: "hr@borneogeomatics.my",
+                rating: 4.3,
+                internships: "Available",
+                salary: "RM 2,200 - 4,000",
+                salaryRange: "mid",
+                employees: "40-85",
+                founded: "2014",
+                website: "www.borneogeomatics.my",
+                benefits: ["Remote Sensing", "Forest Mapping", "Wildlife Conservation"]
+            },
+            {
+                name: "Sabah Land Survey Department",
+                category: "Government",
+                state: "Sabah",
+                lat: 5.9749,
+                lng: 116.0724,
+                phone: "+6088-212-345",
+                email: "info@lands.sabah.gov.my",
+                rating: 3.9,
+                internships: "Available",
+                salary: "RM 1,800 - 3,200",
+                salaryRange: "entry",
+                employees: "200+",
+                founded: "1963",
+                website: "www.lands.sabah.gov.my",
+                benefits: ["Government Benefits", "Pension Scheme", "Job Security"]
+            },
+            // Sarawak
+            {
+                name: "Kuching Survey & Mapping",
+                category: "Surveying",
+                state: "Sarawak",
+                lat: 1.5558,
+                lng: 110.3593,
+                phone: "+6082-245-678",
+                email: "careers@kuchingsm.my",
+                rating: 4.0,
+                internships: "Available",
+                salary: "RM 2,000 - 3,600",
+                salaryRange: "entry",
+                employees: "25-50",
+                founded: "2009",
+                website: "www.kuchingsm.my",
+                benefits: ["Local Expertise", "Training Programs", "Project Diversity"]
+            },
+            {
+                name: "Sarawak GIS Solutions",
+                category: "Technology",
+                state: "Sarawak",
+                lat: 1.5491,
+                lng: 110.3410,
+                phone: "+6082-567-890",
+                email: "jobs@sarawakgis.my",
+                rating: 4.4,
+                internships: "Available",
+                salary: "RM 2,600 - 4,800",
+                salaryRange: "senior",
+                employees: "60-110",
+                founded: "2016",
+                website: "www.sarawakgis.my",
+                benefits: ["Advanced Technology", "Research Projects", "International Collaboration"]
+            }
+        ];
+
+        // Global variables
+        let map;
+        let markersCluster;
+        let currentMarkers = [];
+        let heatmapLayer = null;
+        let legend;
+        let filteredCompanies = companies;
+
+        // Category colors and icons
+        const categoryStyles = {
+            'Surveying': { color: '#e74c3c', icon: '📐' },
+            'GIS': { color: '#3498db', icon: '🗺️' },
+            'Engineering': { color: '#f39c12', icon: '🔧' },
+            'Government': { color: '#9b59b6', icon: '🏛️' },
+            'Technology': { color: '#2ecc71', icon: '💻' }
+        };
+
+        // Initialize map and all components
+        function initializeApp() {
+            // Initialize map
+            map = L.map('map', {
+                zoomControl: false,
+                attributionControl: false
+            }).setView([4.2105, 101.9758], 6);
+
+            // Add custom zoom control
+            L.control.zoom({
+                position: 'bottomleft'
+            }).addTo(map);
+
+            // Add tile layer with enhanced styling
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '© OpenStreetMap contributors'
+            }).addTo(map);
+
+            // Initialize marker cluster
+            markersCluster = L.markerClusterGroup({
+                chunkedLoading: true,
+                spiderfyOnMaxZoom: true,
+                showCoverageOnHover: false,
+                zoomToBoundsOnClick: true,
+                maxClusterRadius: 50,
+                iconCreateFunction: function(cluster) {
+                    const count = cluster.getChildCount();
+                    let c = ' marker-cluster-';
+                    if (count < 10) {
+                        c += 'small';
+                    } else if (count < 100) {
+                        c += 'medium';
+                    } else {
+                        c += 'large';
+                    }
+                    return new L.DivIcon({ 
+                        html: '<div><span>' + count + '</span></div>', 
+                        className: 'marker-cluster' + c, 
+                        iconSize: new L.Point(40, 40) 
+                    });
+                }
+            });
+
+            // Add markers to cluster
+            map.addLayer(markersCluster);
+
+            // Create legend
+            createLegend();
+            
+            // Load all companies initially
+            loadCompanies(companies);
+            
+            // Setup event listeners
+            setupEventListeners();
+            
+            // Hide loading screen
+            setTimeout(() => {
+                document.getElementById('loadingScreen').style.opacity = '0';
+                setTimeout(() => {
+                    document.getElementById('loadingScreen').style.display = 'none';
+                    document.getElementById('thunkableReady').classList.add('show');
+                }, 500);
+            }, 2000);
+
+            // Initialize weather
+            updateWeather();
+        }
+
+        // Create company markers
+        function createMarker(company) {
+            const style = categoryStyles[company.category] || categoryStyles['Technology'];
+            
+            const customIcon = L.divIcon({
+                className: 'custom-marker',
+                html: `
+                    <div style="
+                        background: ${style.color};
+                        width: 35px;
+                        height: 35px;
+                        border-radius: 50%;
+                        display: flex;
+                        align-items: center;
+                        justify-content: center;
+                        font-size: 16px;
+                        color: white;
+                        box-shadow: 0 3px 10px rgba(0,0,0,0.3);
+                        border: 3px solid white;
+                        animation: pulse 2s infinite;
+                    ">
+                        ${style.icon}
+                    </div>
+                `,
+                iconSize: [35, 35],
+                iconAnchor: [17, 17]
+            });
+
+            const marker = L.marker([company.lat, company.lng], { 
+                icon: customIcon 
+            });
+
+            // Create enhanced popup
+            const popupContent = createPopupContent(company);
+            marker.bindPopup(popupContent, {
+                maxWidth: 350,
+                className: 'company-popup'
+            });
+
+            marker.company = company;
+            return marker;
+        }
+
+        // Create popup content
+        function createPopupContent(company) {
+            return `
+                <div class="popup-header">
+                    <div class="company-name">${company.name}</div>
+                    <div class="company-category">${categoryStyles[company.category]?.icon} ${company.category}</div>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-map-marker-alt"></i>
+                    <span>${company.state}</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-phone"></i>
+                    <span>${company.phone}</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-envelope"></i>
+                    <span>${company.email}</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-money-bill-wave"></i>
+                    <span>${company.salary}</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-users"></i>
+                    <span>${company.employees} employees</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-star"></i>
+                    <span>Rating: ${company.rating}/5.0</span>
+                </div>
+                
+                <div class="popup-detail">
+                    <i class="fas fa-graduation-cap"></i>
+                    <span>Internships: ${company.internships}</span>
+                </div>
+                
+                <button class="apply-btn" onclick="applyToCompany('${company.name}')">
+                    <i class="fas fa-paper-plane"></i> Apply Now
+                </button>
+            `;
+        }
+
+        // Load companies to map
+        function loadCompanies(companiesToLoad) {
+            // Clear existing markers
+            markersCluster.clearLayers();
+            currentMarkers = [];
+
+            // Add new markers
+            companiesToLoad.forEach(company => {
+                const marker = createMarker(company);
+                currentMarkers.push(marker);
+                markersCluster.addLayer(marker);
+            });
+
+            // Update stats
+            updateStats(companiesToLoad);
+        }
+
+        // Update statistics
+        function updateStats(companiesToShow) {
+            document.getElementById('totalCompanies').textContent = companies.length;
+            document.getElementById('visibleCompanies').textContent = companiesToShow.length;
+            
+            const availableInternships = companiesToShow.filter(c => c.internships === 'Available').length;
+            document.getElementById('availableInternships').textContent = availableInternships;
+            
+            const avgRating = (companiesToShow.reduce((sum, c) => sum + c.rating, 0) / companiesToShow.length).toFixed(1);
+            document.getElementById('avgRating').textContent = avgRating;
+        }
+
+        // Create legend
+        function createLegend() {
+            legend = L.control({ position: 'bottomleft' });
+            
+            legend.onAdd = function(map) {
+                const div = L.DomUtil.create('div', 'legend');
+                div.innerHTML = '<h4>Company Categories</h4>';
+                
+                Object.entries(categoryStyles).forEach(([category, style]) => {
+                    div.innerHTML += `
+                        <div class="legend-item" onclick="filterByCategory('${category}')">
+                            <div class="legend-marker" style="background: ${style.color}">
+                                ${style.icon}
+                            </div>
+                            <div class="legend-label">${category}</div>
+                        </div>
+                    `;
+                });
+                
+                return div;
+            };
+            
+            legend.addTo(map);
+        }
+
+        // Filter functions
+        function filterCompanies() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const stateFilter = document.getElementById('stateFilter').value;
+            const categoryFilter = document.getElementById('categoryFilter').value;
+            const salaryFilter = document.getElementById('salaryFilter').value;
+
+            filteredCompanies = companies.filter(company => {
+                const matchesSearch = company.name.toLowerCase().includes(searchTerm) ||
+                                    company.category.toLowerCase().includes(searchTerm) ||
+                                    company.state.toLowerCase().includes(searchTerm);
+                const matchesState = !stateFilter || company.state === stateFilter;
+                const matchesCategory = !categoryFilter || company.category === categoryFilter;
+                const matchesSalary = !salaryFilter || company.salaryRange === salaryFilter;
+
+                return matchesSearch && matchesState && matchesCategory && matchesSalary;
+            });
+
+            loadCompanies(filteredCompanies);
+            
+            if (filteredCompanies.length === 0) {
+                showToast('No companies found matching your criteria');
+            }
+        }
+
+        // Setup event listeners
+        function setupEventListeners() {
+            // Search input
+            document.getElementById('searchInput').addEventListener('input', filterCompanies);
+            
+            // Filter dropdowns
+            document.getElementById('stateFilter').addEventListener('change', filterCompanies);
+            document.getElementById('categoryFilter').addEventListener('change', filterCompanies);
+            document.getElementById('salaryFilter').addEventListener('change', filterCompanies);
+        }
+
+        // Utility functions
+        function resetMap() {
+            map.setView([4.2105, 101.9758], 6);
+            document.getElementById('searchInput').value = '';
+            document.getElementById('stateFilter').value = '';
+            document.getElementById('categoryFilter').value = '';
+            document.getElementById('salaryFilter').value = '';
+            loadCompanies(companies);
+            showToast('Map reset to default view');
+        }
+
+        function showAllCompanies() {
+            const bounds = L.latLngBounds(companies.map(c => [c.lat, c.lng]));
+            map.fitBounds(bounds, { padding: [20, 20] });
+            showToast('Showing all companies');
+        }
+
+        function findNearMe() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(function(position) {
+                    const userLat = position.coords.latitude;
+                    const userLng = position.coords.longitude;
+                    
+                    map.setView([userLat, userLng], 12);
+                    
+                    L.marker([userLat, userLng], {
+                        icon: L.divIcon({
+                            className: 'user-location',
+                            html: `<div style="background: #e74c3c; width: 20px; height: 20px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(231,76,60,0.5);"></div>`,
+                            iconSize: [20, 20]
+                        })
+                    }).addTo(map).bindPopup('Your Location').openPopup();
+                    
+                    showToast('Location found!');
+                });
+            } else {
+                showToast('Geolocation not supported');
+            }
+        }
+
+        function toggleHeatmap() {
+            if (heatmapLayer) {
+                map.removeLayer(heatmapLayer);
+                heatmapLayer = null;
+                showToast('Heatmap disabled');
+            } else {
+                // Simple heatmap simulation using circle markers
+                const heatPoints = companies.map(company => 
+                    L.circle([company.lat, company.lng], {
+                        radius: 30000,
+                        fillColor: categoryStyles[company.category]?.color || '#3498db',
+                        fillOpacity: 0.3,
+                        stroke: false
+                    })
+                );
+                
+                heatmapLayer = L.layerGroup(heatPoints);
+                map.addLayer(heatmapLayer);
+                showToast('Heatmap enabled');
+            }
+        }
+
+        function exportData() {
+            const dataStr = JSON.stringify(filteredCompanies, null, 2);
+            const dataBlob = new Blob([dataStr], {type: 'application/json'});
+            const url = URL.createObjectURL(dataBlob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'maphire_companies.json';
+            link.click();
+            showToast('Data exported successfully');
+        }
+
+        function shareLocation() {
+            const center = map.getCenter();
+            const zoom = map.getZoom();
+            const shareUrl = `${window.location.origin}${window.location.pathname}#${zoom}/${center.lat.toFixed(4)}/${center.lng.toFixed(4)}`;
+            
+            if (navigator.share) {
+                navigator.share({
+                    title: 'MapHire - Geomatics Companies',
+                    text: 'Check out this location on MapHire',
+                    url: shareUrl
+                });
+            } else {
+                navigator.clipboard.writeText(shareUrl);
+                showToast('Location URL copied to clipboard');
+            }
+        }
+
+        function filterByCategory(category) {
+            document.getElementById('categoryFilter').value = category;
+            filterCompanies();
+        }
+
+        function applyToCompany(companyName) {
+            // Thunkable communication
+            if (window.parent && window.parent.postMessage) {
+                window.parent.postMessage({
+                    action: 'applyToCompany',
+                    companyName: companyName
+                }, '*');
+            }
+            showToast(`Application submitted to ${companyName}`);
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => {
+                toast.classList.remove('show');
+            }, 3000);
+        }
+
+        function updateWeather() {
+            // Simple weather simulation
+            const temps = [26, 27, 28, 29, 30, 31];
+            const conditions = ['Sunny', 'Partly Cloudy', 'Cloudy', 'Light Rain'];
+            
+            const temp = temps[Math.floor(Math.random() * temps.length)];
+            const condition = conditions[Math.floor(Math.random() * conditions.length)];
+            
+            document.getElementById('weatherTemp').textContent = `${temp}°C`;
+            document.getElementById('weatherCondition').textContent = condition;
+        }
+
+        // Thunkable communication setup
+        window.addEventListener('message', function(event) {
+            const data = event.data;
+            if (data.action === 'filterByState') {
+                document.getElementById('stateFilter').value = data.state;
+                filterCompanies();
+            } else if (data.action === 'searchCompany') {
+                document.getElementById('searchInput').value = data.query;
+                filterCompanies();
+            }
+        });
+
+        // Initialize app when page loads
+        document.addEventListener('DOMContentLoaded', initializeApp);
+
+        // Global functions for Thunkable
+        window.MapHireFunctions = {
+            filterByState: function(state) {
+                document.getElementById('stateFilter').value = state;
+                filterCompanies();
+            },
+            searchCompany: function(query) {
+                document.getElementById('searchInput').value = query;
+                filterCompanies();
+            },
+            resetFilters: function() {
+                resetMap();
+            },
+            getCompaniesData: function() {
+                return filteredCompanies;
+            }
+        };
+    </script>
+</body>
+</html>
