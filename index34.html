@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>MapHire - Malaysia Geomatics Map</title>
+    
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css" />
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+    
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; background: #f8f9fa; }
+        #map { width: 100vw; height: 100vh; }
+        
+        .search-container {
+            position: absolute; top: 15px; left: 15px; right: 15px; z-index: 1000;
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px);
+            border-radius: 12px; padding: 12px; box-shadow: 0 2px 15px rgba(0,0,0,0.1);
+        }
+        .search-input {
+            width: 100%; padding: 12px 15px; border: 1px solid #ddd;
+            border-radius: 8px; font-size: 16px; transition: border-color 0.3s ease;
+        }
+        .search-input:focus {
+            outline: none; border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .legend-toggle {
+            position: absolute; top: 80px; left: 15px; z-index: 1001;
+            width: 50px; height: 50px; border-radius: 12px;
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px);
+            border: none; cursor: pointer; display: flex; align-items: center;
+            justify-content: center; font-size: 18px; color: #667eea;
+            box-shadow: 0 2px 15px rgba(0,0,0,0.1); transition: all 0.3s ease;
+        }
+        .legend-toggle:hover { background: #667eea; color: white; transform: scale(1.05); }
+        
+        .legend-popup {
+            position: absolute; top: 80px; left: 75px; z-index: 1001;
+            background: rgba(255, 255, 255, 0.95); backdrop-filter: blur(10px);
+            border-radius: 15px; padding: 20px; box-shadow: 0 8px 25px rgba(0,0,0,0.15);
+            min-width: 250px; transform: translateX(-20px) scale(0.95);
+            opacity: 0; visibility: hidden; transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .legend-popup.show { transform: translateX(0) scale(1); opacity: 1; visibility: visible; }
+        .legend-popup::before {
+            content: ''; position: absolute; top: 15px; left: -8px;
+            width: 16px; height: 16px; background: rgba(255, 255, 255, 0.95);
+            transform: rotate(45deg); border-radius: 2px;
+        }
+        
+        .legend-title {
+            font-weight: bold; margin-bottom: 15px; text-align: center;
+            color: #333; font-size: 16px; padding-bottom: 10px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        .legend-item {
+            margin: 10px 0; display: flex; align-items: center; gap: 12px;
+            cursor: pointer; padding: 10px; border-radius: 10px; transition: all 0.3s ease;
+        }
+        .legend-item:hover { background: rgba(102, 126, 234, 0.1); transform: translateX(5px); }
+        .legend-marker {
+            width: 28px; height: 28px; border-radius: 50%; display: flex;
+            align-items: center; justify-content: center; font-size: 14px;
+            color: white; box-shadow: 0 3px 8px rgba(0,0,0,0.2); transition: all 0.3s ease;
+        }
+        .legend-label { font-size: 14px; color: #333; font-weight: 500; flex: 1; }
+        .legend-count {
+            font-size: 12px; color: #666; background: rgba(102, 126, 234, 0.1);
+            padding: 2px 8px; border-radius: 12px; font-weight: 600;
+        }
+        .legend-item.inactive { opacity: 0.5; }
+        .legend-item.inactive .legend-marker { filter: grayscale(100%); transform: scale(0.9); }
+        .legend-item.inactive .legend-label { text-decoration: line-through; }
+        
+        .action-buttons {
+            position: absolute; bottom: 20px; right: 20px; z-index: 1000;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        .action-btn {
+            width: 50px; height: 50px; border-radius: 50%;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white; border: none; cursor: pointer; display: flex;
+            align-items: center; justify-content: center; font-size: 18px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2); transition: all 0.3s ease;
+        }
+        .action-btn:hover { transform: scale(1.1); box-shadow: 0 6px 20px rgba(102, 126, 234, 0.4); }
+        
+        .popup-header {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white; padding: 15px; margin: -10px -10px 12px -10px; text-align: center;
+        }
+        .company-name { font-size: 16px; font-weight: bold; margin-bottom: 4px; }
+        .company-category { font-size: 13px; opacity: 0.9; }
+        .popup-detail {
+            margin: 8px 0; font-size: 13px; display: flex;
+            align-items: center; gap: 8px; padding: 3px 0;
+        }
+        .popup-detail i { width: 16px; color: #667eea; font-size: 12px; }
+        .popup-detail span { flex: 1; line-height: 1.4; }
+        .maps-btn {
+            width: 100%; padding: 12px 16px; margin-top: 12px; border: none;
+            border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600;
+            background: linear-gradient(135deg, #3b82f6, #1d4ed8);
+            color: white; display: flex; align-items: center;
+            justify-content: center; gap: 8px; transition: all 0.3s ease;
+        }
+        .maps-btn:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3); }
+        
+        .toast {
+            position: fixed; bottom: 100px; left: 50%; transform: translateX(-50%);
+            background: rgba(16, 185, 129, 0.95); color: white; padding: 10px 20px;
+            border-radius: 20px; font-weight: 600; z-index: 9999;
+            backdrop-filter: blur(10px); box-shadow: 0 4px 15px rgba(16, 185, 129, 0.3);
+            opacity: 0; transform: translateX(-50%) translateY(20px);
+            transition: all 0.4s ease; font-size: 14px; text-align: center; max-width: 80%;
+        }
+        .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+        
+        .user-marker {
+            background: #e74c3c !important; width: 20px !important; height: 20px !important;
+            border-radius: 50% !important; border: 3px solid white !important;
+            box-shadow: 0 0 15px rgba(231,76,60,0.6) !important; animation: pulse-location 2s infinite;
+        }
+        @keyframes pulse-location {
+            0% { transform: scale(1); box-shadow: 0 0 15px rgba(231,76,60,0.6); }
+            50% { transform: scale(1.1); box-shadow: 0 0 25px rgba(231,76,60,0.8); }
+            100% { transform: scale(1); box-shadow: 0 0 15px rgba(231,76,60,0.6); }
+        }
+        
+        .loading {
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; z-index: 10000; color: white; font-size: 18px;
+        }
+        .spinner {
+            width: 40px; height: 40px; border: 3px solid rgba(255, 255, 255, 0.3);
+            border-top: 3px solid white; border-radius: 50%;
+            animation: spin 1s linear infinite; margin-bottom: 20px;
+        }
+        @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+        
+        @media (min-width: 768px) {
+            .search-container { max-width: 400px; }
+            .action-btn { width: 56px; height: 56px; font-size: 20px; }
+            .legend-toggle { width: 56px; height: 56px; font-size: 20px; }
+            .legend-popup { min-width: 280px; }
+        }
+        @media (max-width: 767px) {
+            .legend-popup { left: 15px; top: 140px; right: 15px; min-width: auto; }
+            .legend-popup::before { top: -8px; left: 30px; }
+        }
+    </style>
+</head>
+<body>
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <div>MapHire Loading...</div>
+    </div>
+    
+    <div id="map"></div>
+    
+    <div class="search-container">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search companies...">
+    </div>
+    
+    <button class="legend-toggle" onclick="toggleLegend()" title="Toggle Legend">
+        <i class="fas fa-layer-group"></i>
+    </button>
+    
+    <div class="legend-popup" id="legendPopup">
+        <div class="legend-title">Categories (Click to toggle)</div>
+        <div id="legendContent"></div>
+    </div>
+    
+    <div class="action-buttons">
+        <button class="action-btn" onclick="resetMap()" title="Reset View"><i class="fas fa-home"></i></button>
+        <button class="action-btn" onclick="findMyLocation()" title="My Location"><i class="fas fa-crosshairs"></i></button>
+        <button class="action-btn" onclick="showAllCompanies()" title="Show All"><i class="fas fa-globe"></i></button>
+    </div>
+    
+    <div class="toast" id="toast"></div>
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.min.js"></script>
+    
+    <script>
+        const companies = [
+            {name:"Geodata Systems Sdn Bhd",category:"GIS",state:"Kuala Lumpur",lat:3.1478,lng:101.6953,phone:"+603-2161-2345",email:"careers@geodata.com.my",rating:4.5,internships:"Available",salary:"RM 2,500 - 4,500",employees:"50-100",address:"Kuala Lumpur City Centre"},
+            {name:"JUPEM Malaysia",category:"Government",state:"Kuala Lumpur",lat:3.1712,lng:101.6569,phone:"+603-2617-1234",email:"info@jupem.gov.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,500",employees:"500+",address:"Jalan Sultan Yahya Petra, KL"},
+            {name:"Malaysian Remote Sensing Agency (MRSA)",category:"Technology",state:"Kuala Lumpur",lat:3.2361,lng:101.6589,phone:"+603-8312-5000",email:"info@arsm.gov.my",rating:4.2,internships:"Available",salary:"RM 2,200 - 3,800",employees:"200-300",address:"Sg. Choh, Rawang"},
+            {name:"Survey Link Sdn Bhd",category:"Surveying",state:"Selangor",lat:3.0738,lng:101.5183,phone:"+603-5191-2345",email:"hr@surveylink.com.my",rating:4.2,internships:"Available",salary:"RM 2,200 - 3,800",employees:"20-50",address:"Shah Alam, Selangor"},
+            {name:"Geomatic Engineering Solutions",category:"Engineering",state:"Selangor",lat:3.0319,lng:101.5819,phone:"+603-5031-4567",email:"careers@geomatic-eng.my",rating:4.3,internships:"Available",salary:"RM 2,400 - 4,200",employees:"30-75",address:"Subang Jaya, Selangor"},
+            {name:"Digital Mapping Solutions",category:"Technology",state:"Selangor",lat:2.9213,lng:101.6559,phone:"+603-7956-3210",email:"jobs@digitalmapping.my",rating:4.6,internships:"Available",salary:"RM 2,800 - 5,500",employees:"100-150",address:"Cyberjaya, Selangor"},
+            {name:"Terra Engineering Consultants",category:"Engineering",state:"Johor",lat:1.4927,lng:103.7414,phone:"+607-333-1234",email:"jobs@terraeng.com.my",rating:4.1,internships:"Available",salary:"RM 2,300 - 4,000",employees:"40-80",address:"Johor Bahru, Johor"},
+            {name:"Johor Surveying Associates",category:"Surveying",state:"Johor",lat:1.4655,lng:103.7578,phone:"+607-556-6789",email:"contact@jsa.com.my",rating:3.9,internships:"Limited",salary:"RM 2,000 - 3,200",employees:"15-30",address:"Skudai, Johor"},
+            {name:"Geomatic Innovation Hub",category:"Technology",state:"Penang",lat:5.4164,lng:100.3327,phone:"+604-250-1234",email:"careers@geohub.my",rating:4.7,internships:"Available",salary:"RM 2,800 - 5,200",employees:"80-120",address:"George Town, Penang"},
+            {name:"Penang GIS Centre",category:"GIS",state:"Penang",lat:5.2946,lng:100.2655,phone:"+604-641-0789",email:"info@pgis.my",rating:4.0,internships:"Available",salary:"RM 2,400 - 4,100",employees:"25-60",address:"Bayan Lepas, Penang"},
+            {name:"Perak Survey Solutions",category:"Surveying",state:"Perak",lat:4.5975,lng:101.0901,phone:"+605-245-1678",email:"jobs@peraksolutions.my",rating:3.8,internships:"Available",salary:"RM 2,100 - 3,500",employees:"18-35",address:"Ipoh, Perak"},
+            {name:"Ipoh Engineering Consultancy",category:"Engineering",state:"Perak",lat:4.5841,lng:101.0829,phone:"+605-543-2109",email:"careers@ipohengg.my",rating:4.1,internships:"Available",salary:"RM 2,300 - 3,900",employees:"30-65",address:"Ipoh Garden, Perak"},
+            {name:"Borneo Geomatics Sdn Bhd",category:"GIS",state:"Sabah",lat:5.9804,lng:116.0735,phone:"+6088-234-567",email:"hr@borneogeomatics.my",rating:4.3,internships:"Available",salary:"RM 2,200 - 4,000",employees:"40-85",address:"Kota Kinabalu, Sabah"},
+            {name:"Sabah Land Survey Department",category:"Government",state:"Sabah",lat:5.9749,lng:116.0724,phone:"+6088-212-345",email:"info@lands.sabah.gov.my",rating:3.9,internships:"Available",salary:"RM 1,800 - 3,200",employees:"200+",address:"Kota Kinabalu, Sabah"},
+            {name:"Kuching Survey & Mapping",category:"Surveying",state:"Sarawak",lat:1.5558,lng:110.3593,phone:"+6082-245-678",email:"careers@kuchingsm.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,600",employees:"25-50",address:"Kuching, Sarawak"},
+            {name:"Sarawak GIS Solutions",category:"Technology",state:"Sarawak",lat:1.5491,lng:110.3410,phone:"+6082-567-890",email:"jobs@sarawakgis.my",rating:4.4,internships:"Available",salary:"RM 2,600 - 4,800",employees:"60-110",address:"Kuching, Sarawak"},
+            {name:"Jurukur Perunding Services Sdn. Bhd.",category:"Surveying",state:"Terengganu",lat:5.3302,lng:103.1408,phone:"+609-622-5118",email:"info@jurukurperunding.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,500",employees:"15-30",address:"Jalan Sultan Zainal Abidin, Kuala Terengganu"},
+            {name:"Mohamed Jurukur Consultants",category:"Surveying",state:"Terengganu",lat:5.3184,lng:103.1370,phone:"+609-624-9700",email:"info@mohamedjurukur.my",rating:3.9,internships:"Available",salary:"RM 1,900 - 3,200",employees:"10-25",address:"Taman Sri Intan, Kuala Terengganu"},
+            {name:"Jurukur Putra",category:"Surveying",state:"Terengganu",lat:5.3097,lng:103.1326,phone:"+609-631-1439",email:"contact@jurukurputra.my",rating:4.1,internships:"Available",salary:"RM 2,100 - 3,400",employees:"12-28",address:"Jalan Sultan Sulaiman, Kuala Terengganu"},
+            {name:"Zainalzain Jurukur Consultant",category:"Surveying",state:"Kelantan",lat:6.1254,lng:102.2386,phone:"+609-791-3889",email:"info@zainalzainjurukur.my",rating:3.8,internships:"Limited",salary:"RM 1,800 - 3,000",employees:"8-20",address:"Kota Bharu, Kelantan"},
+            {name:"Jurukur Tanah Kelantan",category:"Surveying",state:"Kelantan",lat:6.1665,lng:102.2656,phone:"+6011-185-01125",email:"info@jurukurtanahkelantan.my",rating:3.9,internships:"Available",salary:"RM 1,900 - 3,100",employees:"10-22",address:"Pengkalan Chepa, Kelantan"},
+            {name:"Jurukur ECS",category:"Surveying",state:"Kelantan",lat:6.1234,lng:102.2890,phone:"+609-778-7636",email:"careers@jurukurecs.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,300",employees:"15-35",address:"Kota Bharu, Kelantan"},
+            {name:"Jurukur Sentral",category:"Surveying",state:"Kelantan",lat:6.1351,lng:102.2445,phone:"+609-748-0879",email:"hr@jurukursentral.my",rating:4.2,internships:"Available",salary:"RM 2,100 - 3,600",employees:"20-40",address:"Jalan Sultan Yahya Petra, Kota Bharu"},
+            {name:"Jurukur Hijrah",category:"Surveying",state:"Pahang",lat:3.835237687530937,lng:103.30052501090407,phone:"+609-575-1002",email:"contact@jurukurhijrah.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,400",employees:"12-25",address:"Bandar Indera Mahkota, Kuantan"},
+            {name:"Jurukur Kristal",category:"Surveying",state:"Pahang",lat:3.83550247785178,lng:103.30092526432733,phone:"+609-573-9353",email:"info@jurukurkristal.my",rating:4.1,internships:"Available",salary:"RM 2,100 - 3,500",employees:"15-30",address:"Bandar Indera Mahkota, Kuantan"},
+            {name:"Jurukur Mahabob & Co Sdn Bhd",category:"Surveying",state:"Pahang",lat:3.827629264816041,lng:103.3240724434378,phone:"+609-512-6688",email:"careers@mahabobco.my",rating:4.2,internships:"Available",salary:"RM 2,200 - 3,800",employees:"20-45",address:"Bukit Sekilau, Kuantan"},
+            {name:"Perunding Ukur Adam",category:"Surveying",state:"Pahang",lat:3.768278855687938,lng:103.23071947051233,phone:"+609-539-3090",email:"contact@perundinguukuradam.my",rating:4.1,internships:"Available",salary:"RM 2,100 - 3,600",employees:"12-28",address:"Taman Seri Damai, Kuantan"},
+            {name:"Winland Enterprise",category:"Surveying",state:"Pahang",lat:3.8290404085676033,lng:103.33554671090407,phone:"+609-567-3310",email:"careers@winlandenterprise.my",rating:3.8,internships:"Available",salary:"RM 1,900 - 3,200",employees:"8-18",address:"Jalan Air Putih, Kuantan"},
+            {name:"Zamani Survey Consultant",category:"Surveying",state:"Pahang",lat:3.830797203193005,lng:103.34453443789053,phone:"+609-566-2878",email:"contact@zamanisurvey.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-24",address:"Jalan Beserah, Kuantan"},
+            {name:"Koridor Utiliti Pahang Sdn Bhd",category:"Technology",state:"Pahang",lat:3.835812401806796,lng:103.30225903789051,phone:"+609-572-9666",email:"info@koridorutiliti.my",rating:4.4,internships:"Available",salary:"RM 2,500 - 4,200",employees:"30-60",address:"Bandar Indera Mahkota, Kuantan"},
+            {name:"Syarikat Ukur Aman",category:"Surveying",state:"Pahang",lat:3.8126090470822627,lng:103.33033818206832,phone:"+609-XXX-XXXX",email:"info@ukuraman.my",internships:"Available",salary:"RM 2,000 - 3,500",employees:"10-25",address:"Kuantan, Pahang"},
+            {name:"Global Survey",category:"Surveying",state:"Pahang",lat:3.8164102718337083,lng:103.32814801275308,phone:"+609-XXX-XXXX",email:"contact@globalsurvey.my",internships:"Available",salary:"RM 2,100 - 3,600",employees:"15-30",address:"Kuantan, Pahang"},
+            {name:"Perunding Ukur Zar",category:"Surveying",state:"Pahang",lat:3.7929895029092995,lng:103.30817565323268,phone:"+609-XXX-XXXX",email:"info@ukurzar.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"12-28",address:"Kuantan, Pahang"},
+            {name:"Semarak Ukur Consultant",category:"Surveying",state:"Pahang",lat:3.7807656565500745,lng:103.27623620720557,phone:"+609-XXX-XXXX",email:"careers@semarakukur.my",internships:"Available",salary:"RM 2,100 - 3,500",employees:"15-35",address:"Kuantan, Pahang"},
+            {name:"Juruukur Titiwangsa",category:"Surveying",state:"Pahang",lat:3.4403986725376368,lng:102.41646091090212,phone:"+609-XXX-XXXX",email:"info@titiwangsa.my",internships:"Available",salary:"RM 1,900 - 3,200",employees:"10-22",address:"Raub, Pahang"},
+            {name:"Jurukur Infra Survey",category:"Surveying",state:"Pahang",lat:3.472536615294934,lng:102.38538399555995,phone:"+609-XXX-XXXX",email:"contact@infrasurvey.my",internships:"Available",salary:"RM 2,000 - 3,300",employees:"12-26",address:"Raub, Pahang"},
+            {name:"Berkat Ukur Consultant",category:"Surveying",state:"Pahang",lat:3.817528032019039,lng:103.29865008021925,phone:"+609-XXX-XXXX",email:"info@berkatukur.my",internships:"Available",salary:"RM 2,100 - 3,500",employees:"14-30",address:"Kuantan, Pahang"},
+            {name:"Jurukur Mohd Nor Udin",category:"Surveying",state:"Pahang",lat:3.7991584855903815,lng:103.31236959131367,phone:"+609-XXX-XXXX",email:"contact@mohdnorudin.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-24",address:"Kuantan, Pahang"},
+            {name:"Jurukur Integrasi",category:"Surveying",state:"Pahang",lat:3.8196226462011804,lng:103.27683172994445,phone:"+609-XXX-XXXX",email:"info@integrasi.my",internships:"Available",salary:"RM 2,100 - 3,600",employees:"15-32",address:"Kuantan, Pahang"},
+            {name:"Jurukur MNY",category:"Surveying",state:"Pahang",lat:3.822175085672557,lng:103.32211001090396,phone:"+609-XXX-XXXX",email:"careers@mny.my",internships:"Available",salary:"RM 2,000 - 3,500",employees:"12-28",address:"Kuantan, Pahang"},
+            {name:"Jurukur Jauhari",category:"Surveying",state:"Pahang",lat:3.797246164858193,lng:103.33717450480688,phone:"+609-XXX-XXXX",email:"info@jauhari.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-25",address:"Kuantan, Pahang"},
+            {name:"Jurukur Amirudin",category:"Surveying",state:"Pahang",lat:3.8273171139759206,lng:103.30271831275311,phone:"+609-XXX-XXXX",email:"contact@amirudin.my",internships:"Available",salary:"RM 2,100 - 3,500",employees:"12-26",address:"Kuantan, Pahang"},
+            {name:"ABS Alliance",category:"Surveying",state:"Pahang",lat:3.793851565408635,lng:103.30938559446214,phone:"+609-XXX-XXXX",email:"info@absalliance.my",internships:"Available",salary:"RM 2,200 - 3,700",employees:"15-35",address:"Kuantan, Pahang"},
+            {name:"Sejagat Survey Consultant",category:"Surveying",state:"Pahang",lat:3.823532570493817,lng:103.33518987782048,phone:"+609-XXX-XXXX",email:"careers@sejagat.my",internships:"Available",salary:"RM 2,100 - 3,600",employees:"14-30",address:"Kuantan, Pahang"},
+            {name:"Setia Geosolutions",category:"GIS",state:"Pahang",lat:3.4452157954173885,lng:102.42486745276075,phone:"+609-XXX-XXXX",email:"info@setiageo.my",internships:"Available",salary:"RM 2,300 - 4,000",employees:"20-45",address:"Raub, Pahang"},
+            {name:"CHS Ukur Consultant",category:"Surveying",state:"Pahang",lat:3.8308317496551423,lng:103.34475897227334,phone:"+609-XXX-XXXX",email:"contact@chsukur.my",internships:"Available",salary:"RM 2,000 - 3,500",employees:"12-28",address:"Kuantan, Pahang"},
+            {name:"Jurukur Permai",category:"Surveying",state:"Pahang",lat:3.8662969623966355,lng:103.2440971219987,phone:"+609-XXX-XXXX",email:"info@permai.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-24",address:"Kuantan, Pahang"},
+            {name:"Jurukur Maju",category:"Surveying",state:"Pahang",lat:3.8269110599228364,lng:103.33780671284313,phone:"+609-XXX-XXXX",email:"careers@maju.my",internships:"Available",salary:"RM 2,100 - 3,500",employees:"12-26",address:"Kuantan, Pahang"},
+            {name:"Jurukur Info Alam",category:"Surveying",state:"Pahang",lat:3.83211773492931,lng:103.34728916432745,phone:"+609-XXX-XXXX",email:"info@infoalam.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-22",address:"Kuantan, Pahang"},
+            {name:"MMZ Survey Consultants",category:"Surveying",state:"Pahang",lat:3.814290002669537,lng:103.32880512624628,phone:"+609-XXX-XXXX",email:"contact@mmzsurvey.my",internships:"Available",salary:"RM 2,100 - 3,600",employees:"15-32",address:"Kuantan, Pahang"},
+            {name:"Jurukur Tekal",category:"Surveying",state:"Pahang",lat:3.472349079311674,lng:102.3327397667244,phone:"+609-XXX-XXXX",email:"info@tekal.my",internships:"Available",salary:"RM 1,900 - 3,200",employees:"10-20",address:"Raub, Pahang"},
+            {name:"Azhar Ukur",category:"Surveying",state:"Pahang",lat:3.819928691182049,lng:103.33188944713592,phone:"+609-XXX-XXXX",email:"contact@azharukur.my",internships:"Available",salary:"RM 2,000 - 3,400",employees:"10-24",address:"Kuantan, Pahang"},
+            {name:"Jurukur Aras",category:"Surveying",state:"Pahang",lat:3.470942425421819,lng:102.3844178876139,phone:"+609-XXX-XXXX",email:"info@aras.my",internships:"Available",salary:"RM 1,900 - 3,300",employees:"10-22",address:"Raub, Pahang"},
+            {name:"Promap Consultants",category:"GIS",state:"Pahang",lat:3.7650517155156016,lng:103.31629141645098,phone:"+609-XXX-XXXX",email:"careers@promap.my",internships:"Available",salary:"RM 2,400 - 4,200",employees:"18-40",address:"Kuantan, Pahang"},
+            {name:"Jurukur Jiturunding KTN",category:"Surveying",state:"Pahang",lat:3.832185468862682,lng:103.34741076802561,phone:"+609-XXX-XXXX",email:"info@jiturunding.my",internships:"Available",salary:"RM 2,000 - 3,500",employees:"12-28",address:"Kuantan, Pahang"},
+            {name:"Seremban Survey Associates",category:"Surveying",state:"Negeri Sembilan",lat:2.7297,lng:101.9381,phone:"+606-763-4567",email:"info@serembansurvey.my",rating:4.0,internships:"Available",salary:"RM 2,100 - 3,500",employees:"15-35",address:"Seremban, Negeri Sembilan"},
+            {name:"NS Geomatic Solutions",category:"GIS",state:"Negeri Sembilan",lat:2.7183,lng:101.9424,phone:"+606-601-2345",email:"careers@nsgeomatics.my",rating:4.2,internships:"Available",salary:"RM 2,300 - 4,000",employees:"20-50",address:"Seremban, Negeri Sembilan"},
+            {name:"Melaka Land Survey Sdn Bhd",category:"Surveying",state:"Melaka",lat:2.1896,lng:102.2501,phone:"+606-284-5678",email:"info@malakalandsurvey.my",rating:3.9,internships:"Available",salary:"RM 2,000 - 3,400",employees:"12-30",address:"Melaka Tengah, Melaka"},
+            {name:"Historic City Geomatics",category:"Technology",state:"Melaka",lat:2.1953,lng:102.2495,phone:"+606-292-3456",email:"careers@historicgeomatics.my",rating:4.1,internships:"Available",salary:"RM 2,200 - 3,800",employees:"18-40",address:"Bandar Hilir, Melaka"},
+            {name:"Alor Setar Survey Group",category:"Surveying",state:"Kedah",lat:6.1248,lng:100.3678,phone:"+604-731-2345",email:"info@alorsetarsurvey.my",rating:4.0,internships:"Available",salary:"RM 2,000 - 3,300",employees:"15-35",address:"Alor Setar, Kedah"},
+            {name:"Kedah Geospatial Technologies",category:"Technology",state:"Kedah",lat:6.1163,lng:100.3692,phone:"+604-733-4567",email:"careers@kedahgeotech.my",rating:4.3,internships:"Available",salary:"RM 2,400 - 4,100",employees:"25-55",address:"Alor Setar, Kedah"},
+            {name:"Perlis Survey Consultants",category:"Surveying",state:"Perlis",lat:6.4414,lng:100.1986,phone:"+604-976-5432",email:"info@perlissurvey.my",rating:3.8,internships:"Limited",salary:"RM 1,900 - 3,100",employees:"8-20",address:"Kangar, Perlis"},{name:"BANDWORK GPS SOLUTIONS SDN BHD",category:"Surveying",state:"Kuala Lumpur",lat:3.0849303838256263,lng:101.67145094834373,phone:"-"},
+{name:"CAD FOCUS SDN BHD",category:"Surveying",state:"Kuala Lumpur",lat:3.1250542544983997,lng:101.71131300882598,phone:"-"},
+{name:"CUTZ TECHNOLOGIES SDN. BHD.",category:"Surveying",state:"Selangor",lat:3.082621436518033,lng:101.61235265670695,phone:"-"},
+{name:"GLOBAL-TRAK SYSTEMS SDN. BHD.",category:"Surveying",state:"Selangor",lat:3.0490310796230866,lng:101.59987006295482,phone:"-"},
+{name:"GPS LANDS (M) SDN BHD",category:"Surveying",state:"Selangor",lat:2.992672081086153,lng:101.57539060960448,phone:"-"},
+{name:"RD-PALMER TECHNOLOGY (M) SDN BHD",category:"Surveying",state:"Kuala Lumpur",lat:3.226399578133776,lng:101.67085305517499,phone:"-"},
+{name:"SURMAP SDN BHD",category:"Surveying",state:"Selangor",lat:3.0764305944173556,lng:101.58892022181428,phone:"-"},
+{name:"TOP SYSTEMS SDN BHD",category:"Surveying",state:"Kuala Lumpur",lat:3.0914536508807897,lng:101.68147626151294,phone:"-"},// KELANTAN
+{name:"MEGA UKUR CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.114843953163949,lng:102.24854779557663,phone:"-"},
+{name:"WIRA UKUR CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.117394419738147,lng:102.23546228023439,phone:"-"},
+{name:"JURUKUR WIBAWA",category:"Surveying",state:"Kelantan",lat:6.127497903084548,lng:102.23557274213026,phone:"-"},
+{name:"JURUKUR WAN ARIFFIN",category:"Surveying",state:"Kelantan",lat:6.1066492452876675,lng:102.25807969557664,phone:"-"},
+{name:"ABS UKUR",category:"Surveying",state:"Kelantan",lat:6.106834477280424,lng:102.25771229557664,phone:"-"},
+{name:"JURUKUR RAMADHAN",category:"Surveying",state:"Kelantan",lat:6.131501273245149,lng:102.25519166674117,phone:"-"},
+{name:"NALURI UKUR",category:"Surveying",state:"Kelantan",lat:6.1287822040477025,lng:102.2362670955768,phone:"-"},
+{name:"PERUNDING UKUR ZAMAN",category:"Surveying",state:"Kelantan",lat:6.061459349661707,lng:102.29719839372714,phone:"-"},
+{name:"JURUKUR ASAS",category:"Surveying",state:"Kelantan",lat:5.806738932028596,lng:102.14889308023184,phone:"-"},
+{name:"JURUUKUR SUTERA",category:"Surveying",state:"Kelantan",lat:5.957195187760574,lng:102.24940927333505,phone:"-"},
+{name:"EAST COAST SURVEYORS",category:"Surveying",state:"Kelantan",lat:6.165246762744879,lng:102.280684625712,phone:"-"},
+{name:"JURUKUR SENTRAL",category:"Surveying",state:"Kelantan",lat:6.10542358555132,lng:102.26075053365763,phone:"-"},
+{name:"HASIMI UKUR CONSULTANT",category:"Surveying",state:"Kelantan",lat:5.7631379641294,lng:102.22929421351505,phone:"-"},
+{name:"JURUKUR WAWASAN",category:"Surveying",state:"Kelantan",lat:6.1102381763953835,lng:102.25566814899992,phone:"-"},
+{name:"JURUKUR AMRAN CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.09755927527092,lng:102.24067516619125,phone:"-"},
+{name:"JURUUKUR TARMIZI",category:"Surveying",state:"Kelantan",lat:5.853522187568264,lng:102.35587740666908,phone:"-"},
+{name:"AA GEOMATICS SURVEY CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.126644507243016,lng:102.23902359317799,phone:"-"},
+{name:"JURUKUR HASRUZEI DAUD",category:"Surveying",state:"Kelantan",lat:6.125647007542954,lng:102.23868069132885,phone:"-"},
+{name:"JURUKUR NAWAI CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.090916854502387,lng:102.23913501406723,phone:"-"},
+{name:"JURUKUR TEGUH SDN BHD",category:"Surveying",state:"Kelantan",lat:6.159121664359373,lng:102.31266741776605,phone:"-"},
+{name:"ZD UKUR CONSULTANT",category:"Surveying",state:"Kelantan",lat:6.147050402552515,lng:102.16341520297328,phone:"-"},
+{name:"JURUUKUR A’GHANI",category:"Surveying",state:"Kelantan",lat:6.010959692459407,lng:102.37216543180767,phone:"-"},
+
+// TERENGGANU
+{name:"AWAL GEOMATICS",category:"Surveying",state:"Terengganu",lat:4.231039587693979,lng:103.36757933734295,phone:"-"},
+{name:"MOHAMED JURUKUR CONSULTANTS",category:"Surveying",state:"Terengganu",lat:5.324802762887228,lng:103.14270474104804,phone:"-"},
+{name:"JURUKUR SULAIMAN",category:"Surveying",state:"Terengganu",lat:5.314646683530704,lng:103.14453607782957,phone:"-"},
+{name:"JURUKUR PAKATAN",category:"Surveying",state:"Terengganu",lat:5.330824696020933,lng:103.14490983180261,phone:"-"},
+{name:"JURUKUR PUTRA (TIMUR)",category:"Surveying",state:"Terengganu",lat:5.330303831287139,lng:103.14610299317192,phone:"-"},
+{name:"JURUKUR HARMONI",category:"Surveying",state:"Terengganu",lat:5.343846356569583,lng:103.11756510296718,phone:"-"},
+{name:"JURUKUR JITU RUNDING SDN BHD",category:"Surveying",state:"Terengganu",lat:5.331875201210396,lng:103.14977015639037,phone:"-"},
+{name:"TUNAS UKUR",category:"Surveying",state:"Terengganu",lat:5.329332996463486,lng:103.13603564714494,phone:"-"},
+{name:"JURUKUR PROGRESIF SDN BHD",category:"Surveying",state:"Terengganu",lat:5.316913365497913,lng:103.13228623180255,phone:"-"},
+{name:"JURUUKUR AKRAB",category:"Surveying",state:"Terengganu",lat:5.3059083061942545,lng:103.1397015661853,phone:"-"},
+{name:"JURUKUR BAKAWALI",category:"Surveying",state:"Terengganu",lat:5.322470598497997,lng:103.1319078968701,phone:"-"},
+{name:"JURUKUR MOHAMED YUNUS",category:"Surveying",state:"Terengganu",lat:5.325363280171064,lng:103.14181970851435,phone:"-"},
+
+// JOHOR
+{name:"SO SUN SING SDN BHD",category:"Surveying",state:"Johor",lat:1.497161601267633,lng:103.81623387596323,phone:"-"},
+{name:"JURUKUR BAKTI SDN. BHD.",category:"Surveying",state:"Johor",lat:1.5074281748330711,lng:103.68721587226514,phone:"-"},
+{name:"MESRA UKUR SDN BHD",category:"Surveying",state:"Johor",lat:1.4915245781263504,lng:103.76403655267494,phone:"-"},
+{name:"LEE SWEE SIANG DAN RAKAN-RAKAN",category:"Surveying",state:"Johor",lat:1.476573353437201,lng:103.7702729428798,phone:"-"},
+{name:"JURUKUR PRIMA",category:"Surveying",state:"Johor",lat:2.0442738840423753,lng:102.56343861034735,phone:"-"},
+{name:"JURUKUR ABADI",category:"Surveying",state:"Johor",lat:1.4987093269781253,lng:103.71055720110066,phone:"-"},
+{name:"JURUKUR TEH SENG HOE",category:"Surveying",state:"Johor",lat:1.849725230589788,lng:102.94110204712854,phone:"-"},
+{name:"JURUKUR DAMAI",category:"Surveying",state:"Johor",lat:1.5331734734002176,lng:103.79459554472898,phone:"-"},
+{name:"JURUKUR MUHIBBAH",category:"Surveying",state:"Johor",lat:1.573713218996117,lng:103.75822888760759,phone:"-"},
+{name:"JURUKUR JASA JAYA SDN BHD",category:"Surveying",state:"Johor",lat:1.4994708765730191,lng:103.74265643363442,phone:"-"},
+{name:"JURUKUR TANAHAIR",category:"Surveying",state:"Johor",lat:1.5461314973224705,lng:103.62908942753764,phone:"-"},
+{name:"SAHABAT UKUR CONSULTANTS",category:"Surveying",state:"Johor",lat:2.027939673940893,lng:103.30235389315597,phone:"-"},
+{name:"JURUKUR MEGAH JAYA",category:"Surveying",state:"Johor",lat:1.5367813233338026,lng:103.63655850055106,phone:"-"},
+{name:"JURUKUR NIZAM ALI",category:"Surveying",state:"Johor",lat:1.5006876274013332,lng:103.74962361404432,phone:"-"},
+{name:"JURUKUR MAKMUR",category:"Surveying",state:"Johor",lat:1.5282877738355076,lng:103.68475140110075,phone:"-"},
+{name:"TERAJU UKUR",category:"Surveying",state:"Johor",lat:1.5339304233091946,lng:103.66298954897684,phone:"-"},// PERAK
+{name:"ANEKA UKUR KONSULTANT",category:"Surveying",state:"Perak",lat:4.559148553747482,lng:101.1109905175651,phone:"-"},
+{name:"JURUKUR PERUNDING SERVICES (IPOH) SDN BHD",category:"Surveying",state:"Perak",lat:4.611320723697073,lng:101.1009641439655,phone:"-"},
+{name:"PERKHIDMATAN JURUKUR S SEPAKAT SDN. BHD.",category:"Surveying",state:"Perak",lat:4.627535924994894,lng:101.1172809291471,phone:"-"},
+{name:"PERUNDING UKUR RIDHWAN",category:"Surveying",state:"Perak",lat:4.582050834563207,lng:101.1358176048344,phone:"-"},
+{name:"JURUKUR SULAIMAN",category:"Surveying",state:"Perak",lat:4.573729339576877,lng:101.12660192703554,phone:"-"},
+{name:"JURUKUR RADIAN SDN BHD",category:"Surveying",state:"Perak",lat:4.572305495563282,lng:101.11165269461587,phone:"-"},
+{name:"JURUKUR SELATAN",category:"Surveying",state:"Perak",lat:4.6061939322594085,lng:101.05025510105075,phone:"-"},
+{name:"JURUUKUR LESTARI (M) SDN BHD",category:"Surveying",state:"Perak",lat:4.671402188027738,lng:101.07785109084953,phone:"-"},
+{name:"JURUKUR ESA SDN BHD",category:"Surveying",state:"Perak",lat:4.627536151896174,lng:101.11728100108346,phone:"-"},
+{name:"JURUUKUR ABADI UTARA SDN BHD",category:"Surveying",state:"Perak",lat:4.614546797778242,lng:101.05765244618595,phone:"-"},
+{name:"JURUUKUR MAHKTAR SDN BHD",category:"Surveying",state:"Perak",lat:4.581097362726569,lng:101.14132570317746,phone:"-"},
+{name:"JURUKUR SAFF",category:"Surveying",state:"Perak",lat:4.66895791051992,lng:101.07488059836288,phone:"-"},
+{name:"ROSLAN UKUR SDN BHD",category:"Surveying",state:"Perak",lat:4.650819162331807,lng:101.07035279581365,phone:"-"},
+{name:"LOH KAM LAK & ASSOCIATES",category:"Surveying",state:"Perak",lat:4.6082710654907775,lng:101.11090029066274,phone:"-"},
+{name:"JURUUKUR PROAKTIF SDN BHD",category:"Surveying",state:"Perak",lat:4.558849123370433,lng:101.11100107046504,phone:"-"},
+{name:"SPATIAL SURVEY CONSULTANT",category:"Surveying",state:"Perak",lat:4.60678269967369,lng:101.04866094215647,phone:"-"},
+{name:"JURUKUR MKD",category:"Surveying",state:"Perak",lat:4.582578888672051,lng:101.12097443056429,phone:"-"},
+{name:"JURUUKUR MAY",category:"Surveying",state:"Perak",lat:3.723011411927372,lng:101.4733204998914,phone:"-"},
+{name:"JURUKUR GEOSURVEY CONSULT",category:"Surveying",state:"Perak",lat:4.568645468257793,lng:101.0793432496831,phone:"-"},
+{name:"UNISURVEY CONSULTANT SDN BHD",category:"Surveying",state:"Perak",lat:4.578935279300302,lng:101.14079599772153,phone:"-"},
+{name:"JURUKUR AZAMIN",category:"Surveying",state:"Perak",lat:4.775149255099683,lng:100.9419633781754,phone:"-"},
+{name:"JURUUKUR RAZIF",category:"Surveying",state:"Perak",lat:4.685085043413254,lng:101.08540116001737,phone:"-"},
+{name:"AR SURVEY CONSULTANTS",category:"Surveying",state:"Perak",lat:4.061022583443505,lng:101.2908075471734,phone:"-"}, // MELAKA
+{ name: "JURUUKUR PERMATA MALAYSIA", category: "Surveying", state: "Melaka", lat: 2.2716970078342826, lng: 102.28108423363639, phone: "-" },
+{ name: "JURUKUR SAHARUDDIN EL-ASAS", category: "Surveying", state: "Melaka", lat: 2.2011366534244297, lng: 102.24541292993796, phone: "-" },
+{ name: "JURUKUR BENA", category: "Surveying", state: "Melaka", lat: 2.1897215498146965, lng: 102.24642542993793, phone: "-" },
+{ name: "JURUUKUR MAHADI", category: "Surveying", state: "Melaka", lat: 2.2681457837450503, lng: 102.286159910348, phone: "-" },
+{ name: "PROMAP SURVEY CONSULTANTS", category: "Surveying", state: "Melaka", lat: 2.265087288610605, lng: 102.30691879130757, phone: "-" },
+{ name: "JURUKUR GENERASI", category: "Surveying", state: "Melaka", lat: 2.2749852626468243, lng: 102.28631732199219, phone: "-" },
+{ name: "JURUKUR PRESTIJ", category: "Surveying", state: "Melaka", lat: 2.1896697918249832, lng: 102.29516566377116, phone: "-" },
+{ name: "KUMPULAN UKUR PETANAH", category: "Surveying", state: "Melaka", lat: 2.19506509127849, lng: 102.27407797966319, phone: "-" },
+{ name: "JURUKUR FH GEOSPATIAL", category: "Surveying", state: "Melaka", lat: 2.278859104733099, lng: 102.3901316042511, phone: "-" },
+
+// NEGERI SEMBILAN
+{ name: "JURUKUR PEMBANGUNAN SDN BHD", category: "Surveying", state: "Negeri Sembilan", lat: 2.7340511466028934, lng: 101.9360291778158, phone: "-" },
+{ name: "PERKASA GEOMATICS SDN. BHD.", category: "Surveying", state: "Negeri Sembilan", lat: 2.704142320876087, lng: 101.98856243733589, phone: "-" },
+{ name: "JURUKUR MOKHTAR KASSIM", category: "Surveying", state: "Negeri Sembilan", lat: 2.704969719342937, lng: 101.98820226062433, phone: "-" },
+{ name: "SEGARIS UKUR KONSULTANT SDN BHD", category: "Surveying", state: "Negeri Sembilan", lat: 2.7059254853798604, lng: 101.91918230665127, phone: "-" },
+{ name: "JURUKUR TERAS SDN BHD", category: "Surveying", state: "Negeri Sembilan", lat: 2.7254572646727544, lng: 101.95438195452749, phone: "-" },
+{ name: "JURUKUR ILTIZAM", category: "Surveying", state: "Negeri Sembilan", lat: 2.719537465837038, lng: 102.00162852993974, phone: "-" },
+{ name: "UKUR SEPAKAT", category: "Surveying", state: "Negeri Sembilan", lat: 2.7120722168394136, lng: 102.00151328151385, phone: "-" },
+{ name: "JURUKUR POTENSI", category: "Surveying", state: "Negeri Sembilan", lat: 2.7096219172541844, lng: 101.91800845137891, phone: "-" },
+{ name: "SEGARIS UKUR KONSULTANT SDN BHD", category: "Surveying", state: "Negeri Sembilan", lat: 2.7060005034898027, lng: 101.91904283178869, phone: "-" },
+{ name: "JURUKUR SYED MOHAMMED", category: "Surveying", state: "Negeri Sembilan", lat: 2.68899128454086, lng: 101.9864302722684, phone: "-" },
+{ name: "SM SURVEY CONSULTANT", category: "Surveying", state: "Negeri Sembilan", lat: 2.6982335852914057, lng: 101.97087331404757, phone: "-" },
+
+// PERLIS
+{ name: "JURUKUR SEBERANG", category: "Surveying", state: "Perlis", lat: 6.4291749140251815, lng: 100.21642349078174, phone: "-" },
+{ name: "ETIKA UKUR CONSULTANTS", category: "Surveying", state: "Perlis", lat: 6.439349871965009, lng: 100.19763843680882, phone: "-" },
+{ name: "SH UKUR CONSULTANT", category: "Surveying", state: "Perlis", lat: 6.437407633812917, lng: 100.20453677598913, phone: "-" },
+{ name: "JURUUKUR AL-FATEH", category: "Surveying", state: "Perlis", lat: 6.423602715782432, lng: 100.19864164900254, phone: "-" },
+
+// PENANG
+{ name: "JURUUKUR LATIFF", category: "Surveying", state: "Penang", lat: 5.491299288487033, lng: 100.49923693125406, phone: "-" },
+{ name: "JURUKUR SIU & RAKAN-RAKAN", category: "Surveying", state: "Penang", lat: 5.392607658936453, lng: 100.29779700666562, phone: "-" },
+{ name: "SYARIKAT AYOB BIN SAUD", category: "Surveying", state: "Penang", lat: 5.378772528955988, lng: 100.30375256748518, phone: "-" },
+{ name: "JURUKUR PESAKA", category: "Surveying", state: "Penang", lat: 5.42346564208602, lng: 100.34007722015919, phone: "-" },
+{ name: "JURUKUR MENARA", category: "Surveying", state: "Penang", lat: 5.387127042128009, lng: 100.30298980111837, phone: "-" },
+{ name: "UKUR SEJAHTERA", category: "Surveying", state: "Penang", lat: 5.3838658692551995, lng: 100.30308892200799, phone: "-" },
+{ name: "PERUNDING UKUR JUARA", category: "Surveying", state: "Penang", lat: 5.4915259680231925, lng: 100.38469797173381, phone: "-" },
+{ name: "JURUKUR PINANG", category: "Surveying", state: "Penang", lat: 5.375777935831616, lng: 100.39929618337717, phone: "-" },
+{ name: "JURUKUR GENERASI (PP) SDN. BHD.", category: "Surveying", state: "Penang", lat: 5.334449488861835, lng: 100.48001684104807, phone: "-" },
+{ name: "TUAH UKUR CONSULTANT SDN BHD", category: "Surveying", state: "Penang", lat: 5.493361749238264, lng: 100.38392665694121, phone: "-" },
+
+// KEDAH
+{ name: "UKURARAH CONSULTANTS", category: "Surveying", state: "Kedah", lat: 6.12875614164471, lng: 100.36679744900003, phone: "-" },
+{ name: "PERUNDING UKUR UTARA", category: "Surveying", state: "Kedah", lat: 6.121007341008362, lng: 100.37044862800961, phone: "-" },
+{ name: "JURUKUR PERUNDING SERVICES (AS) SDN BHD", category: "Surveying", state: "Kedah", lat: 6.1299354437289395, lng: 100.36669796379272, phone: "-" },
+{ name: "JURUKUR TANJONG", category: "Surveying", state: "Kedah", lat: 5.627834828323017, lng: 100.48427616433861, phone: "-" },
+{ name: "JURUUKUR GZ", category: "Surveying", state: "Kedah", lat: 6.129347301395164, lng: 100.34175533180874, phone: "-" },
+{ name: "JURUKUR PELANGI", category: "Surveying", state: "Kedah", lat: 6.31695178542609, lng: 100.31162414845197, phone: "-" },
+{ name: "DRSJ GEOMATICS", category: "Surveying", state: "Kedah", lat: 5.641148562557711, lng: 100.48755578762695, phone: "-" },
+{ name: "RESTU UKUR CONSULTANTS", category: "Surveying", state: "Kedah", lat: 5.423925125750982, lng: 100.53719400481677, phone: "-" },
+{ name: "AXIS SURVEY CONSULTANTS", category: "Surveying", state: "Kedah", lat: 6.130154073677573, lng: 100.36657158893021, phone: "-" },
+{ name: "PERUNDING UKUR INSAN", category: "Surveying", state: "Kedah", lat: 6.084313646318299, lng: 100.35991770242296, phone: "-" },
+
+
+
+        ];
+
+        const categoryStyles = {
+            'Surveying': { color: '#e74c3c', icon: '📐' },
+            'GIS': { color: '#3498db', icon: '🗺️' },
+            'Engineering': { color: '#f39c12', icon: '🔧' },
+            'Government': { color: '#9b59b6', icon: '🏛️' },
+            'Technology': { color: '#2ecc71', icon: '💻' }
+        };
+
+        let map, markersGroup, userLocationMarker, currentCompanies = companies;
+        let visibleCategories = new Set(Object.keys(categoryStyles));
+        let isLegendOpen = false;
+
+        function initMap() {
+            map = L.map('map', { zoomControl: false, attributionControl: false }).setView([4.2105, 101.9758], 6);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+            L.control.zoom({ position: 'bottomleft' }).addTo(map);
+            markersGroup = L.markerClusterGroup({ chunkedLoading: true, maxClusterRadius: 50 });
+            map.addLayer(markersGroup);
+            createLegendContent();
+            loadCompanies(companies);
+            setupSearch();
+            map.on('click', function() { if (isLegendOpen) closeLegend(); });
+            setTimeout(() => {
+                document.getElementById('loading').style.opacity = '0';
+                setTimeout(() => { document.getElementById('loading').style.display = 'none'; }, 500);
+            }, 1000);
+        }
+
+        function createMarker(company) {
+            const style = categoryStyles[company.category];
+            const icon = L.divIcon({
+                className: 'custom-marker',
+                html: `<div style="background: ${style.color}; width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; color: white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); border: 2px solid white;">${style.icon}</div>`,
+                iconSize: [30, 30],
+                iconAnchor: [15, 15]
+            });
+            const marker = L.marker([company.lat, company.lng], { icon });
+            let popupContent = `<div class="popup-header"><div class="company-name">${company.name}</div><div class="company-category">${style.icon} ${company.category}</div></div><div class="popup-detail"><i class="fas fa-map-marker-alt"></i><span>${company.address}</span></div><div class="popup-detail"><i class="fas fa-phone"></i><span>${company.phone}</span></div><div class="popup-detail"><i class="fas fa-money-bill-wave"></i><span>${company.salary}</span></div><div class="popup-detail"><i class="fas fa-users"></i><span>${company.employees} employees</span></div>`;
+            if (company.rating) popupContent += `<div class="popup-detail"><i class="fas fa-star"></i><span>Rating: ${company.rating}/5.0</span></div>`;
+            popupContent += `<div class="popup-detail"><i class="fas fa-graduation-cap"></i><span>Internships: ${company.internships}</span></div><button class="maps-btn" onclick="openMaps(${company.lat}, ${company.lng}, '${company.name.replace(/'/g, "\\'")}')"><i class="fas fa-map-marked-alt"></i> View in Maps</button>`;
+            marker.bindPopup(popupContent, { maxWidth: 300, className: 'company-popup' });
+            return marker;
+        }
+
+        function loadCompanies(companiesToLoad) {
+            markersGroup.clearLayers();
+            const filtered = companiesToLoad.filter(company => visibleCategories.has(company.category));
+            filtered.forEach(company => { markersGroup.addLayer(createMarker(company)); });
+            currentCompanies = filtered;
+            updateLegendCounts();
+        }
+
+        function createLegendContent() {
+            const legendContent = document.getElementById('legendContent');
+            legendContent.innerHTML = '';
+            Object.entries(categoryStyles).forEach(([category, style]) => {
+                const count = companies.filter(c => c.category === category).length;
+                const legendItem = document.createElement('div');
+                legendItem.className = 'legend-item';
+                legendItem.id = `legend-${category}`;
+                legendItem.onclick = () => toggleCategory(category);
+                legendItem.innerHTML = `<div class="legend-marker" style="background: ${style.color}">${style.icon}</div><div class="legend-label">${category}</div><div class="legend-count" id="count-${category}">${count}</div>`;
+                legendContent.appendChild(legendItem);
+            });
+        }
+
+        function updateLegendCounts() {
+            Object.keys(categoryStyles).forEach(category => {
+                const count = currentCompanies.filter(c => c.category === category).length;
+                const countElement = document.getElementById(`count-${category}`);
+                if (countElement) countElement.textContent = count;
+            });
+        }
+
+        function toggleLegend() { isLegendOpen ? closeLegend() : openLegend(); }
+        function openLegend() { document.getElementById('legendPopup').classList.add('show'); isLegendOpen = true; }
+        function closeLegend() { document.getElementById('legendPopup').classList.remove('show'); isLegendOpen = false; }
+
+        function toggleCategory(category) {
+            const legendItem = document.getElementById(`legend-${category}`);
+            if (visibleCategories.has(category)) {
+                visibleCategories.delete(category);
+                legendItem.classList.add('inactive');
+                showToast(`${category} companies hidden`);
+            } else {
+                visibleCategories.add(category);
+                legendItem.classList.remove('inactive');
+                showToast(`${category} companies shown`);
+            }
+            const searchQuery = document.getElementById('searchInput').value;
+            searchQuery ? performSearch(searchQuery) : loadCompanies(companies);
+        }
+
+        function performSearch(query) {
+            query = query.toLowerCase();
+            const filtered = companies.filter(company => 
+                (company.name.toLowerCase().includes(query) || company.category.toLowerCase().includes(query) || 
+                company.state.toLowerCase().includes(query) || company.address.toLowerCase().includes(query)) &&
+                visibleCategories.has(company.category)
+            );
+            currentCompanies = filtered;
+            markersGroup.clearLayers();
+            filtered.forEach(company => { markersGroup.addLayer(createMarker(company)); });
+            updateLegendCounts();
+            return filtered;
+        }
+
+        function setupSearch() {
+            const searchInput = document.getElementById('searchInput');
+            searchInput.addEventListener('input', function() {
+                const query = this.value.toLowerCase();
+                if (!query) { loadCompanies(companies); return; }
+                const filtered = performSearch(query);
+                showToast(filtered.length ? `Found ${filtered.length} companies` : 'No companies found');
+            });
+        }
+
+        function resetMap() {
+            map.setView([4.2105, 101.9758], 6);
+            document.getElementById('searchInput').value = '';
+            visibleCategories = new Set(Object.keys(categoryStyles));
+            Object.keys(categoryStyles).forEach(category => {
+                const legendItem = document.getElementById(`legend-${category}`);
+                if (legendItem) legendItem.classList.remove('inactive');
+            });
+            loadCompanies(companies);
+            closeLegend();
+            showToast('Map and filters reset');
+        }
+
+        function findMyLocation() {
+            if (!navigator.geolocation) { showToast('Geolocation not supported'); return; }
+            showToast('Finding your location...');
+            navigator.geolocation.getCurrentPosition(
+                function(position) {
+                    const lat = position.coords.latitude;
+                    const lng = position.coords.longitude;
+                    map.setView([lat, lng], 12);
+                    if (userLocationMarker) map.removeLayer(userLocationMarker);
+                    userLocationMarker = L.marker([lat, lng], {
+                        icon: L.divIcon({ className: 'user-location', html: '<div class="user-marker"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }),
+                        zIndexOffset: 1000
+                    }).addTo(map);
+                    userLocationMarker.bindPopup('Your Location').openPopup();
+                    showToast('Location found!');
+                    closeLegend();
+                },
+                function() { showToast('Could not get your location'); }
+            );
+        }
+
+        function showAllCompanies() {
+            if (currentCompanies.length === 0) { showToast('No companies to show'); return; }
+            const bounds = L.latLngBounds(currentCompanies.map(c => [c.lat, c.lng]));
+            map.fitBounds(bounds, { padding: [20, 20] });
+            showToast(`Showing ${currentCompanies.length} companies`);
+            closeLegend();
+        }
+
+        function openMaps(lat, lng, companyName) {
+            const urls = {
+                web: `https://www.google.com/maps/search/${encodeURIComponent(companyName)}/@${lat},${lng},15z`,
+                googleMapsApp: `comgooglemaps://?q=${lat},${lng}&center=${lat},${lng}&zoom=15`
+            };
+            const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+            const isAndroid = /Android/.test(navigator.userAgent);
+            if (isMobile) {
+                if (isIOS) {
+                    window.location.href = urls.googleMapsApp;
+                    setTimeout(() => { window.location.href = `maps://maps.apple.com/?q=${lat},${lng}&ll=${lat},${lng}`; }, 500);
+                } else if (isAndroid) {
+                    window.location.href = `geo:${lat},${lng}?q=${lat},${lng}(${encodeURIComponent(companyName)})`;
+                }
+                setTimeout(() => { window.open(urls.web, '_blank'); }, 1000);
+            } else {
+                window.open(urls.web, '_blank');
+            }
+            showToast(`Opening ${companyName} location in Maps`);
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.add('show');
+            setTimeout(() => toast.classList.remove('show'), 3000);
+        }
+
+        document.addEventListener('click', function(event) {
+            const legendPopup = document.getElementById('legendPopup');
+            const legendToggle = document.querySelector('.legend-toggle');
+            if (isLegendOpen && !legendPopup.contains(event.target) && !legendToggle.contains(event.target)) closeLegend();
+        });
+
+        window.MapHireAPI = {
+            filterByState: function(state) { const filtered = companies.filter(c => c.state === state); loadCompanies(filtered); showToast(`Showing companies in ${state}`); },
+            searchCompany: function(query) { document.getElementById('searchInput').value = query; performSearch(query); },
+            filterByCategory: function(category) { const filtered = companies.filter(c => c.category === category); loadCompanies(filtered); document.getElementById('searchInput').value = ''; showToast(`Showing ${category} companies`); },
+            resetFilters: function() { resetMap(); },
+            getCompaniesData: function() { return currentCompanies; },
+            focusOnCompany: function(companyName) { const company = companies.find(c => c.name === companyName); if (company) { map.setView([company.lat, company.lng], 15); markersGroup.eachLayer(function(layer) { if (layer.getLatLng().lat === company.lat && layer.getLatLng().lng === company.lng) layer.openPopup(); }); } },
+            getTotalCompanies: function() { return companies.length; },
+            getVisibleCompanies: function() { return currentCompanies.length; },
+            toggleLegend: function() { toggleLegend(); }
+        };
+
+        window.addEventListener('message', function(event) {
+            const data = event.data;
+            switch(data.action) {
+                case 'filterByState': window.MapHireAPI.filterByState(data.state); break;
+                case 'searchCompany': window.MapHireAPI.searchCompany(data.query); break;
+                case 'resetFilters': window.MapHireAPI.resetFilters(); break;
+                case 'focusCompany': window.MapHireAPI.focusOnCompany(data.companyName); break;
+                case 'filterByCategory': window.MapHireAPI.filterByCategory(data.category); break;
+                case 'toggleLegend': window.MapHireAPI.toggleLegend(); break;
+            }
+        });
+
+        document.addEventListener('DOMContentLoaded', initMap);
+    </script>
+</body>
+</html>
